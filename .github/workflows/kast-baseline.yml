@@ -1,0 +1,25 @@
+name: Kast baseline
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/kast-baseline.yml
+      - '**/*.gradle.kts'
+      - '**/*.gradle'
+      - 'gradle/**'
+      - gradle.properties
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  baseline:
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    uses: amichne/kast/.github/workflows/workspace-baseline.yml@b053f7bfae4f61ce69a77214b176031d918bc261
+    with:
+      kast: 1.1.0
+      homes: '["/root", "/home/runner"]'

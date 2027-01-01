@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "prepare": ["compileKotlin", "compileTestKotlin", "compileKotlinJvm", "compileTestKotlinJvm"],
+  "readiness": {
+    "name": "buildCodeBlock",
+    "file": "kotlinpoet/src/jvmMain/kotlin/com/squareup/kotlinpoet/CodeBlock.kt"
+  }
+}

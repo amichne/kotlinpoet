@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "baseline": "ghcr.io/amichne/kotlinpoet-kast-baseline@sha256:333d3ffad74771475ac00354f887de7cded73fecce577933f39798b0e134f73c",
+  "gradleModel": true,
   "prepare": ["compileKotlin", "compileTestKotlin", "compileKotlinJvm", "compileTestKotlinJvm"],
   "readiness": {
     "name": "buildCodeBlock",

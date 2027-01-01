@@ -1,0 +1,108 @@
+name: Adoption test with the Gradle model and a rollback
+on:
+  push:
+    branches: [feature/project-thread-rmeohz]
+    paths: [.github/workflows/adoption-model.yml]
+permissions:
+  contents: read
+env:
+  INSTALL: |
+    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/amichne/kast/main/install.sh)" -- --version 1.1.0
+defaults:
+  run:
+    shell: bash
+jobs:
+  restored:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+      - name: Machine
+        run: |
+          git rev-parse HEAD; cat kast-baseline.json; nproc; lscpu | grep 'Model name'; ls -la ~/.gradle ~/.local/share || true
+      - name: Install Kast
+        run: |
+          s=$(date +%s.%N); eval "$INSTALL"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "TIMING install $(echo "$(date +%s.%N) - $s" | bc)"
+      - name: Prepare and ask
+        run: |
+          set +e
+          kast baseline plan
+          t0=$(date +%s.%N)
+          kast workspace prepare --json > "$RUNNER_TEMP/prepared.json"; echo "prepare exit $?"
+          t1=$(date +%s.%N)
+          kast find buildCodeBlock --json > "$RUNNER_TEMP/answer.json"; echo "find exit $?"
+          t2=$(date +%s.%N)
+          cat "$RUNNER_TEMP/prepared.json"; echo; cat "$RUNNER_TEMP/answer.json"; echo; kast find buildCodeBlock
+          echo "TIMING prepare $(echo "$t1 - $t0" | bc)"
+          echo "TIMING find $(echo "$t2 - $t1" | bc)"
+          echo "TIMING first-answer $(echo "$t2 - $t0" | bc)"
+          git status --short
+      - name: Second worktree
+        run: |
+          set +e
+          git worktree add ../second HEAD && cd ../second
+          t0=$(date +%s.%N)
+          kast workspace prepare; echo "prepare exit $?"
+          t1=$(date +%s.%N)
+          kast find buildCodeBlock --json > "$RUNNER_TEMP/second.json"; echo "find exit $?"
+          t2=$(date +%s.%N)
+          cat "$RUNNER_TEMP/second.json"; echo
+          echo "TIMING second-prepare $(echo "$t1 - $t0" | bc)"
+          echo "TIMING second-find $(echo "$t2 - $t1" | bc)"
+  rollback-new-machine:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          fetch-depth: 2
+      - name: Install Kast
+        run: |
+          eval "$INSTALL"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Revert the pin and restore
+        run: |
+          set +e
+          git -c user.name=test -c user.email=test@example.invalid revert --no-edit HEAD; git log --oneline -3; jq -r .baseline kast-baseline.json
+          t0=$(date +%s.%N)
+          kast workspace prepare --baseline required; echo "prepare exit $?"
+          kast find buildCodeBlock; echo "find exit $?"
+          echo "TIMING first-answer $(echo "$(date +%s.%N) - $t0" | bc)"
+  rollback-same-machine:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          fetch-depth: 2
+      - name: Install Kast
+        run: |
+          eval "$INSTALL"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Restore the current state
+        run: |
+          kast workspace prepare > /dev/null; kast find buildCodeBlock --json | jq -c '[.completeness.state, .declarations[0].uses_total]'
+      - name: Revert the pin and prepare again
+        run: |
+          set +e
+          git -c user.name=test -c user.email=test@example.invalid revert --no-edit HEAD; git log --oneline -3; jq -r .baseline kast-baseline.json
+          kast baseline plan; echo "plan exit $?"
+          kast workspace prepare; echo "auto exit $?"
+          kast find buildCodeBlock --json | jq -c '[.completeness.state, .declarations[0].uses_total]'
+          kast workspace prepare --baseline required; echo "required exit $?"
+      - name: Remove, install again and restore the earlier state
+        run: |
+          set +e
+          kast reset --yes > /dev/null; echo "reset exit $?"
+          ls -A ~/.local/share
+          eval "$INSTALL" | tail -2; hash -r
+          kast workspace prepare --baseline required; echo "required after reset exit $?"
+          kast find buildCodeBlock --json | jq -c '[.completeness.state, .declarations[0].uses_total]'
+          git status --short --ignored
